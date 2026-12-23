@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Job Application Tracker</title>
+<meta name="claude:search" content="A job application tracker. Add companies and roles, move each through stages, search and filter them, see counts, and export to CSV. Data stays in your browser.">
+<style>
+:root{color-scheme:light;--bg:#eef2f1;--card:#fff;--ink:#14302c;--mute:#566d69;--line:#cfdbd8;--accent:#0f766e;--on:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1c1a;--card:#172725;--ink:#e4efec;--mute:#9bb3ae;--line:#2d423f;--accent:#4fd1c0;--on:#08201c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1c1a;--card:#172725;--ink:#e4efec;--mute:#9bb3ae;--line:#2d423f;--accent:#4fd1c0;--on:#08201c}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:680px;margin:auto;padding:20px 16px}
+h1{margin:0 0 4px;font-size:1.6rem}p{margin:0 0 16px;color:var(--mute)}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-width:0}
+button{cursor:pointer}.primary{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
+form,.tools{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:16px}
+#stats{display:flex;flex-wrap:wrap;gap:16px;border-block:1px solid var(--line);padding:10px 0;margin-bottom:16px}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border-left:4px solid var(--accent);padding:12px;margin-bottom:8px}
+li div{flex:1 1 200px;overflow-wrap:anywhere}small{display:block;color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>Job Application Tracker</h1>
+<p>Keep every application and its stage in one place. Saved in this browser.</p>
+<form id="form">
+<input id="company" placeholder="Company" aria-label="Company" required>
+<input id="role" placeholder="Role" aria-label="Role" required>
+<input id="date" type="date" aria-label="Date applied" required>
+<button class="primary">Add application</button>
+</form>
+<div id="stats" aria-live="polite"></div>
+<div class="tools">
+<input id="search" type="search" placeholder="Search company or role" aria-label="Search">
+<select id="filter" aria-label="Filter by stage"><option value="">All stages</option></select>
+<button id="export" type="button">Export CSV</button>
+</div>
+<ul id="list"></ul>
+</main>
+<script>
+const STAGES = ['Applied', 'Online test', 'Interview', 'Offer', 'Rejected'];
+const KEY = 'applications';
+const $ = id => document.getElementById(id);
+let apps = load();
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(apps)); } catch {}
+}
+function el(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+function stageOptions(select, current) {
+  STAGES.forEach(s => select.add(new Option(s, s, false, s === current)));
+}
+function render() {
+  const query = $('search').value.trim().toLowerCase();
+  const stage = $('filter').value;
+  const shown = apps
+    .filter(a => (!stage || a.stage === stage) &&
+      `${a.company} ${a.role}`.toLowerCase().includes(query))
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  $('stats').replaceChildren(el('span', `Total: ${apps.length}`),
+    ...STAGES.map(s => el('span', `${s}: ${apps.filter(a => a.stage === s).length}`)));
+
+  $('list').replaceChildren(...shown.map(app => {
+    const item = document.createElement('li');
+    const info = el('div', '');
+    info.append(el('strong', app.company), el('small', `${app.role}, applied ${app.date}`));
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Stage');
+    stageOptions(select, app.stage);
+    select.onchange = () => { app.stage = select.value; save(); render(); };
+    const remove = el('button', 'Delete');
+    remove.onclick = () => { apps = apps.filter(a => a.id !== app.id); save(); render(); };
+    item.append(info, select, remove);
+    return item;
+  }));
+  if (!shown.length) {
+    $('list').append(el('li', apps.length ? 'No matches. Change the search or stage.' : 'Add your first application above.'));
+  }
+}
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const company = $('company').value.trim(), role = $('role').value.trim();
+  if (!company || !role) return;
+  apps.push({ id: Date.now(), company, role, date: $('date').value, stage: STAGES[0] });
+  save();
+  e.target.reset();
+  render();
+};
+$('search').oninput = render;
+$('filter').onchange = render;
+$('export').onclick = () => {
+  const cell = v => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+  const rows = [['Company', 'Role', 'Date', 'Stage'], ...apps.map(a => [a.company, a.role, a.date, a.stage])];
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
+  link.download = 'applications.csv';
+  link.click();
+  URL.revokeObjectURL(link.href);
+};
+stageOptions($('filter'));
+render();
+</script>
+</body>
+</html>

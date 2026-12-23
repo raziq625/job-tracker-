@@ -1,2 +1,16 @@
-# job-tracker-
-A responsive job application tracker built with HTML, CSS and JavaScript, with search, stage filters, CSV export and local storage.
+# Job Application Tracker
+
+A web app to track job applications through each hiring stage.
+
+## Features
+- Add and delete applications, update their stage
+- Search, filter by stage, newest first
+- Live count per stage
+- CSV export
+- Data saved in the browser (localStorage)
+
+## Built with
+HTML, CSS, JavaScript (ES6+). No frameworks or backend.
+
+## Run
+Open `index.html` in a browser.
